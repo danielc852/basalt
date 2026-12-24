@@ -66,6 +66,7 @@ public:
     /// The prompt is read: its wide window goes back, and the expert tier opens again the card copies a prompt's window
     /// made it give up, so the turn's tokens find the card as full as the start planned it.
     void end_prompt() override;
+    std::string info_words() const override;
     /// What the expert tier has served since the session opened: the serve reporting layer's source for the stats
     /// line's expert split and for the `DONE` line a client counts decode experts from (`tools/ppl_gate.py`). The
     /// inherited answer is zeros, which reads as a request that touched no experts.

@@ -17,6 +17,7 @@
 #include "basalt/core/conversation_cache.hpp"   // ConversationKv, what a parked conversation keeps by position
 #include "basalt/core/checkpoint_regions.hpp"   // RunningState
 #include "basalt/kernels/sampler.hpp"
+#include "basalt/program/expert_spill.hpp"
 #include "models/glm5next/forward.hpp"
 #include "models/glm5next/model.hpp"
 #include "models/glm5next/prefill_plan.hpp"
@@ -261,6 +262,14 @@ int GlmSession::max_window() const {
     // The tier of the block's own experts is not asked for here: without it `draft_begin` says the block cannot draft,
     // which the generate loop takes as a window of one row, and an oracle's tokens need no tier at all.
     return g.nextn > 0 && g.index_share_mtp ? 2 : 1;
+}
+
+std::string GlmSession::info_words() const {
+    // A community run must keep both the model and the drafter off the SSD.
+    core::ExpertTier* const tiers[] = {model_.tier(), model_.draft_tier()};
+    const std::string kv = "kv=f32";
+    const std::string words = core::tier_info_words(tiers, kv);
+    return words.empty() ? kv + " " + program::spill_words({}) : words;
 }
 
 model::ModelSession::ExpertCounts GlmSession::expert_counts() const {

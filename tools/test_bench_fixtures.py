@@ -23,6 +23,14 @@ class Fixtures(unittest.TestCase):
                 with self.subTest(dir=d.name, fixture=name):
                     self.assertTrue(all(i >= 0 for i in ids(d / f"{name}.ids")))
 
+    def test_glm_fixtures_fit_the_vocabulary_under_the_plan_arch(self):
+        for name in ("conv", "struct", "prose", "prefill"):
+            with self.subTest(fixture=name):
+                text = (BENCH / "glm5next" / f"{name}.ids").read_text()
+                tokens = [int(x) for x in text.replace(",", " ").split()]
+                self.assertGreaterEqual(min(tokens), 0)
+                self.assertLess(max(tokens), 154880)
+
     def test_deepseek_fixtures_end_at_the_generation_header(self):
         for name in ("conv", "struct", "prose"):
             with self.subTest(fixture=name):

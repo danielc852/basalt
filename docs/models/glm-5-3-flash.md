@@ -1,43 +1,27 @@
 # GLM-5.3-Flash
 
-Architecture id `glm5next`, file architecture `glm5-next`. One `.basalt` file: 45 model blocks and the pack's
-next-n drafter as the last one, KDA (linear attention) blocks with sparse-MLA blocks between them, 288 routed
-experts a layer with one shared expert, and mHC hyper-connections over four streams. What it supports next to
-the others: [models](index.md).
+Basalt identifies GLM-5.3-Flash as `glm5next`. The pack keeps the GGUF's `general.architecture` value `glm5-next`.
+`basalt-bench` uses the adapter ID to load `data/bench/glm5next` and records the float32 cache as `kv=f32` in [community runs](../community.md).
 
 ## Pack
 
-No published pack. Packs are converted from Unsloth's GGUFs with
+No published pack. Pass the first of Unsloth's GGUF shards to the converter. It finds the others and keeps the next-n drafter.
 
 ```sh
 python3 tools/convert/convert.py --gguf GLM-5.3-Flash-UD-IQ1_S-00001-of-0000N.gguf --out GLM5.3-Flash-UD-IQ1_S.basalt
 ```
 
-(the shards after the first are found by name, the architecture is read from the GGUF, and the next-n block is
-kept as the last block). The quantisations this page's numbers come from are UD-IQ1_S, 93,332,244,714 bytes for
-the whole file, and UD-IQ2_XXS. A tiny runnable pack for the tests - 28 MiB, four blocks of hidden 256, its
-routed experts IQ2_XXS over IQ3_XXS down:
+For tests, `python3 tools/convert/glm5next_tiny_pack.py` produces a runnable 28 MiB pack with four blocks, hidden size 256 and IQ2_XXS gate/up and IQ3_XXS down experts.
 
-```sh
-python3 tools/convert/glm5next_tiny_pack.py
-```
+The [model](index.md) has 45 KDA and sparse-MLA blocks followed by the drafter, hidden size 4,096 and vocabulary 154,880. The first three blocks are dense. Each MoE layer routes to 8 of 288 experts and has one shared expert of width 2,048. The indexer uses 32 cells of 128 over pools of 4 and selects the top 2,048. mHC uses 4 streams and 20 Sinkhorn steps. SwiGLU clamps at 10.
 
-A pack keeps the source GGUF's `general.architecture`, `glm5-next`, and that is the name `basalt-bench` looks a
-model's own fixtures up by: they live in `data/bench/glm5-next`, not under the build id.
-
-Geometry: hidden 4,096; vocab 154,880; 288 experts a layer, 8 routed plus one shared 2,048 wide; indexer 32
-cells of 128 over pools of 4, top-2,048; mHC 4 streams, 20 Sinkhorn steps; SwiGLU clamp 10; the first three
-blocks dense. The dense part is 1,282 tensors and 5.88 GiB (the load line's 6,021 MiB), and stays on the
-card; the routed experts are 78.0 GiB (about 6 MiB each) and live in RAM, with the card holding copies of
-26 of the 288 a layer by default (7.04 GiB).
+The UD-IQ1_S pack is 93,332,244,714 bytes. Its 1,282 dense tensors stay on the card (5.88 GiB, logged as 6,021 MiB). Routed experts occupy 78.0 GiB in RAM (about 6 MiB each) with 26 copies per layer on the card by default (7.04 GiB). This page also reports UD-IQ2_XXS results.
 
 ## Drafting
 
-`--spec` is not raised for this model: it stays at 0, so the pack's next-n block (`blk.45`) drafts only when
-asked, as `--spec 5`. It reads the model's own indexer cells and its
-own latents, and its experts get a tier of their own; a card that cannot compute them warns at load and runs
-every token as a full forward rather than failing the start. The model runs one slot: there is no batch window,
-and the KDA state and conv window belong to one sequence, so it takes no slot flag (`--max-running`).
+`--spec` defaults to 0. To enable the next-n drafter (`blk.45`), pass e.g. `--spec 5`. It uses the model's indexer cells, its own latents and a separate expert tier.
+If the card cannot compute the drafter's experts, the engine warns at load and runs a full forward pass for every token.
+The KDA state and conv window belong to a single sequence, so the model runs one slot and takes no `--max-running` flag.
 
 Drafting does not pay while the routed experts live in CPU RAM. With the UD-IQ3_XXS pack, `--gpu-mode peer` and
 `--max-context 32768`, `--spec 2` gives 31.7 / 35.6 tok/s on the `conv` / `prose` fixtures against 35.5 / 40.7 without

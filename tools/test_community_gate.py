@@ -62,6 +62,11 @@ class Gate(unittest.TestCase):
         self.assertEqual((g.status, g.reasons), ("pass", []))
         self.assertEqual(len(g.new_rows), 1)
 
+    def test_glm_float_cache(self):
+        problems = []
+        cb.check_row(good_row(model="GLM-5.3-Flash", kv="f32", engine_args="--gpu 0"), problems.append)
+        self.assertEqual(problems, [])
+
     def test_gpu_clock_fields_accept_only_positive_integers(self):
         r = good_row()
         r["gpus"][0].update(sm_mhz=2400, mem_mhz=14001)

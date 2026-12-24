@@ -48,13 +48,13 @@ BASE_SLOTS = ["--max-running", str(SLOTS), "--spec", "0", "--max-context", "8192
 
 
 def model_arch(model_path: str) -> str | None:
-    """Read general.architecture from a .basalt pack's meta section (None when unreadable or absent)."""
+    """Use the Basalt architecture for fixtures and flags. Some packs carry only the GGUF architecture."""
     try:
         mf = ModelFile(model_path, versions=(1, 2, 3))
         meta = json.loads(mf.read("meta"))
     except (OSError, ValueError, KeyError, struct.error):
         return None
-    return (meta.get("gguf_kv") or {}).get("general.architecture")
+    return meta.get("arch") or (meta.get("gguf_kv") or {}).get("general.architecture")
 
 
 def for_arch(args: list[str], arch: str | None) -> list[str]:

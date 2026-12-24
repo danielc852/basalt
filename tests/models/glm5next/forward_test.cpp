@@ -19,6 +19,7 @@
 #include "models/glm5next/prompt_moe.hpp"
 #include "models/glm5next/session.hpp"
 
+#include "basalt/core/expert_tier.hpp"
 #include "basalt/core/loader.hpp"
 #include "basalt/core/checkpoint_transfer.hpp"
 #include "basalt/kernels/sampler.hpp"
@@ -122,6 +123,17 @@ int main() {
     auto* sess = static_cast<basalt::models::glm5next::GlmSession*>(sessions[0].get());
     const int vocab = model.desc().n_vocab;
 
+    // Community runs must account for experts in the drafter as well as the model.
+    check(model.tier() && model.draft_tier(), "both expert tiers opened");
+    if (model.tier() && model.draft_tier()) {
+        const auto main = model.tier()->spill(), draft = model.draft_tier()->spill();
+        const auto spill = basalt::program::spill_words(
+            {main.experts + draft.experts, main.total + draft.total, main.bytes + draft.bytes});
+        const std::string info = " " + sess->info_words() + " ";
+        check(info.find(" kv=f32 ") != std::string::npos, "INFO reports the float cache");
+        check(info.find(" " + spill + " ") != std::string::npos, "INFO reports both tiers' spill");
+    }
+
     // --- one token at position 0: the shortest path through every layer, including the pool-less first token
     const std::vector<int32_t> one = {0};
     std::vector<float> first(vocab, 0.f), again(vocab, 0.f);
@@ -209,6 +221,9 @@ int main() {
         check(second_model.attach(second_req, second_sessions).ok(), "the second session attaches");
         if (!second_sessions.empty()) {
             check(second_sessions[0]->max_window() == 1, "without --spec the session drafts no window");
+            check(second_model.tier() && !second_model.draft_tier() &&
+                      second_sessions[0]->info_words().find(basalt::program::spill_words(second_model.tier()->spill())) != std::string::npos,
+                  "without drafting INFO reports only the model tier's spill");
             int32_t next2 = -1;
             basalt::model::DecodeRequest dr;
             dr.tokens = one.data();
